@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forecast Penjualan Ritel</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#222}
+h1{font-size:1.4rem}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:flex;flex-direction:column;font-size:.85rem;gap:4px}
+input,select,button{padding:8px;font-size:1rem}button{background:#2563eb;color:#fff;border:0;border-radius:6px;margin-top:16px;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin-top:16px}td,th{border:1px solid #ccc;padding:6px;text-align:left}
+canvas{width:100%;border:1px solid #ddd;margin-top:16px}#err{color:#b91c1c}
+</style></head><body>
+<h1>Peramalan Penjualan Harian Toko Ritel</h1>
+<p>Model LightGBM (Rossmann Store Sales). Isi data lalu klik Ramal.</p>
+<div class="g">
+<label>Tanggal mulai<input type="date" id="start_date"></label>
+<label>Tanggal akhir<input type="date" id="end_date"></label>
+<label>Promo<select id="promo"><option value="0">Tidak</option><option value="1">Ya</option></select></label>
+<label>Libur sekolah<select id="school_holiday"><option value="0">Tidak</option><option value="1">Ya</option></select></label>
+<label>Libur nasional<select id="state_holiday"><option value="0">Tidak ada</option><option value="a">Libur umum (a)</option><option value="b">Paskah (b)</option><option value="c">Natal (c)</option></select></label>
+<label>Tipe toko<select id="store_type"><option>a</option><option>b</option><option>c</option><option>d</option></select></label>
+<label>Assortment<select id="assortment"><option>a</option><option>b</option><option>c</option></select></label>
+<label>Jarak kompetitor (m)<input type="number" id="competition_distance" value="2000"></label>
+<label>Promo2<select id="promo2"><option value="0">Tidak</option><option value="1">Ya</option></select></label>
+<label>Interval Promo2<select id="promo_interval"><option>None</option><option>Jan,Apr,Jul,Oct</option><option>Feb,May,Aug,Nov</option><option>Mar,Jun,Sept,Dec</option></select></label>
+<label>Penjualan 42 hari lalu<input type="number" id="lag_42" value="6000"></label>
+<label>Penjualan 49 hari lalu<input type="number" id="lag_49" value="6000"></label>
+<label>Rata-rata 7 hari (lag 42)<input type="number" id="roll7" value="6000"></label>
+<label>Rata-rata 28 hari (lag 42)<input type="number" id="roll28" value="6000"></label>
+<label>Toko buka hari Minggu?<select id="open_sundays"><option value="false">Tidak</option><option value="true">Ya</option></select></label>
+</div>
+<button onclick="ramal()">Ramal</button> <button onclick="csv()" style="background:#444">Unduh CSV</button>
+<p id="err"></p><canvas id="c" height="260"></canvas><div id="tbl"></div>
+<script>
+const t=new Date(),f=d=>d.toISOString().slice(0,10);
+start_date.value=f(t);end_date.value=f(new Date(t.getTime()+13*864e5));
+const num=["promo","school_holiday","competition_distance","promo2","lag_42","lag_49","roll7","roll28"];
+let R=[];
+async function ramal(){
+ err.textContent="";const b={};
+ for(const k of ["start_date","end_date","state_holiday","store_type","assortment","promo_interval"])b[k]=document.getElementById(k).value;
+ for(const k of num)b[k]=+document.getElementById(k).value;
+ b.open_sundays=open_sundays.value==="true";
+ const r=await fetch("/forecast",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+ const j=await r.json();if(!r.ok){err.textContent=j.detail||"Terjadi kesalahan";return}
+ R=j.results;draw();
+ tbl.innerHTML="<table><tr><th>Tanggal</th><th>Prediksi penjualan</th></tr>"+R.map(x=>`<tr><td>${x.date}</td><td>${x.prediction.toLocaleString("id-ID")}</td></tr>`).join("")+"</table>";
+}
+function draw(){
+ const c=document.getElementById("c"),x=c.getContext("2d");c.width=c.clientWidth;x.clearRect(0,0,c.width,c.height);
+ const v=R.map(r=>r.prediction),m=Math.max(...v,1),p=30,w=c.width-2*p,h=c.height-2*p;
+ x.strokeStyle="#2563eb";x.lineWidth=2;x.beginPath();
+ v.forEach((y,i)=>{const px=p+(v.length>1?i*w/(v.length-1):w/2),py=p+h-(y/m)*h;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+ x.fillStyle="#555";x.fillText("max "+Math.round(m),4,12);x.fillText(R[0].date,p,c.height-6);x.fillText(R[R.length-1].date,c.width-80,c.height-6);
+}
+function csv(){if(!R.length)return;const s="date,prediction\n"+R.map(r=>r.date+","+r.prediction).join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([s],{type:"text/csv"}));a.download="hasil_forecast.csv";a.click()}
+</script></body></html>
